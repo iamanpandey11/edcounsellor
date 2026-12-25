@@ -1,14 +1,10 @@
-import { NextResponse } from "next/server";
 import { listModels } from "@/providers/openai";
+import { currentUser } from "@/modules/authentication/actions";
+import { apiError, privateJSON } from "@/lib/http";
 
 export async function GET() {
   try {
-    return NextResponse.json({ models: await listModels() });
-  } catch (error) {
-    console.error("Error fetching OpenAI models:", error);
-    return NextResponse.json(
-      { success: false, error: error.message || "Failed to fetch OpenAI models" },
-      { status: 500 }
-    );
-  }
+    if (!await currentUser()) return privateJSON({ error: "Please sign in." }, { status: 401 });
+    return privateJSON({ models: await listModels() });
+  } catch (error) { return apiError(error, "Could not load the available models."); }
 }

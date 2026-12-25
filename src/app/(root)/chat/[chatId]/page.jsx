@@ -1,20 +1,9 @@
-import MessageView from '@/modules/chat/components/message-view'
-import React from 'react'
-import ActiveChatLoader from '@/modules/chat/components/active-chat-loader'
-import MessageViewWithForm from '@/modules/chat/components/message-view-form';
+import { Suspense } from "react";
+import MessageViewWithForm from "@/modules/chat/components/message-view-form";
 
+export const metadata = { title: "Your conversation" };
 
-
-const Page = async ({ params }) => {
+export default async function Page({ params }) {
   const { chatId } = await params;
-
-  return (
-    <>
-      <ActiveChatLoader chatId={chatId} />
-    
-      <MessageViewWithForm chatId={chatId} />
-    </>
-  );
-};
-
-export default Page;
+  return <Suspense fallback={<div role="status" className="m-auto p-8 text-sm text-muted-foreground">Opening your conversation...</div>}><MessageViewWithForm key={chatId} chatId={chatId} /></Suspense>;
+}

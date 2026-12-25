@@ -1,243 +1,83 @@
 "use client";
+
+import { useEffect, useState } from "react";
+import Link from "next/link";
+import { usePathname, useRouter } from "next/navigation";
+import { useInfiniteQuery, useMutation, useQueryClient } from "@tanstack/react-query";
+import { ArrowUpRight, GraduationCap, MessageCircle, Plus, Search, Trash2, UserRound, X } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
-import { cn } from "@/lib/utils";
+import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from "@/components/ui/dialog";
 import UserButton from "@/modules/authentication/components/user-button";
-import {
-  PlusIcon,
-  SearchIcon,
-  MenuIcon,
-  EllipsisIcon,
-  Trash,
-} from "lucide-react";
-import Link from "next/link";
-import { useChatStore } from "../store/chat-store";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import DeleteChatModal from "@/components/ui/delete-chat-modal";
-import { useState, useMemo } from "react";
-import Image from "next/image";
+import { apiFetch } from "../client";
 
-export function ChatSidebar({ user, chats }) {
-  const { activeChatId, setActiveChatId } = useChatStore();
-  const [isModalOpen, setIsModalOpen] = useState(false);
-  const [searchQuery, setSearchQuery] = useState("");
-  const [selectedChatId, setSelectedChatId] = useState(null);
+export function ChatSidebar({ user, onNavigate }) {
+  const pathname = usePathname();
+  const router = useRouter();
+  const queryClient = useQueryClient();
+  const [search, setSearch] = useState("");
+  const [debounced, setDebounced] = useState("");
+  const [selected, setSelected] = useState(null);
 
-  // Filter chats based on search query
-  const filteredChats = useMemo(() => {
-    if (!searchQuery.trim()) {
-      return chats;
-    }
+  useEffect(() => { const timer = setTimeout(() => setDebounced(search.trim()), 250); return () => clearTimeout(timer); }, [search]);
 
-    const query = searchQuery.toLowerCase();
-    return chats.filter(
-      (chat) =>
-        chat.title?.toLowerCase().includes(query) ||
-        chat.messages?.some((msg) => msg.content?.toLowerCase().includes(query))
-    );
-  }, [chats, searchQuery]);
-
-  // Group chats by date
-  const groupedChats = useMemo(() => {
-    const now = new Date();
-    const today = new Date(now.getFullYear(), now.getMonth(), now.getDate());
-    const yesterday = new Date(today);
-    yesterday.setDate(yesterday.getDate() - 1);
-    const lastWeek = new Date(today);
-    lastWeek.setDate(lastWeek.getDate() - 7);
-
-    const groups = {
-      today: [],
-      yesterday: [],
-      lastWeek: [],
-      older: [],
-    };
-
-    filteredChats.forEach((chat) => {
-      const chatDate = new Date(chat.createdAt);
-
-      if (chatDate >= today) {
-        groups.today.push(chat);
-      } else if (chatDate >= yesterday) {
-        groups.yesterday.push(chat);
-      } else if (chatDate >= lastWeek) {
-        groups.lastWeek.push(chat);
-      } else {
-        groups.older.push(chat);
-      }
-    });
-
-    return groups;
-  }, [filteredChats]);
-
-  const onDelete = (e, chatId) => {
-    e.preventDefault();
-    e.stopPropagation();
-    setSelectedChatId(chatId);
-    setIsModalOpen(true);
-  };
-
-  const handleSearchChange = (e) => {
-    setSearchQuery(e.target.value);
-  };
-
-  const handleClearSearch = () => {
-    setSearchQuery("");
-  };
-
-  const renderChatList = (chatList) => {
-    if (chatList.length === 0) return null;
-
-    return chatList.map((chat) => (
-      <Link
-        key={chat.id}
-        href={`/chat/${chat.id}`}
-        className={cn(
-          "block rounded-lg px-3 py-2 text-sm text-sidebar-foreground hover:bg-sidebar-accent transition-colors",
-          chat.id === activeChatId && "bg-sidebar-accent"
-        )}
-      >
-        <div className="flex flex-row justify-between items-center gap-2">
-          <span className="truncate flex-1">{chat.title}</span>
-          <DropdownMenu>
-            <DropdownMenuTrigger asChild>
-              <Button
-                variant="ghost"
-                size="icon"
-                className="h-6 w-6 group-hover:opacity-100 hover:bg-sidebar-accent-foreground/10"
-                onClick={(e) => e.preventDefault()}
-              >
-                <EllipsisIcon className="h-4 w-4" />
-              </Button>
-            </DropdownMenuTrigger>
-            <DropdownMenuContent align="end">
-              <DropdownMenuLabel>Actions</DropdownMenuLabel>
-              <DropdownMenuSeparator />
-              <DropdownMenuItem
-                className="flex flex-row gap-2 cursor-pointer"
-                onClick={(e) => onDelete(e, chat.id)}
-              >
-                <Trash className="h-4 w-4 text-red-500" />
-                <span className="text-red-500">Delete</span>
-              </DropdownMenuItem>
-            </DropdownMenuContent>
-          </DropdownMenu>
-        </div>
-      </Link>
-    ));
-  };
+  const history = useInfiniteQuery({
+    queryKey: ["conversations", debounced], initialPageParam: "",
+    queryFn: ({ pageParam, signal }) => apiFetch("/api/chats?" + new URLSearchParams({ search: debounced, before: pageParam }), { signal }),
+    getNextPageParam: (page) => page.nextCursor || undefined,
+    staleTime: 30_000, refetchOnWindowFocus: false,
+  });
+  const chats = history.data?.pages.flatMap((page) => page.chats) || [];
+  const deletion = useMutation({
+    mutationFn: (id) => apiFetch("/api/chats/" + id, { method: "DELETE" }),
+    onSuccess: (_, id) => {
+      setSelected(null);
+      queryClient.invalidateQueries({ queryKey: ["conversations"] });
+      queryClient.removeQueries({ queryKey: ["conversation", id] });
+      if (pathname === "/chat/" + id) { router.push("/"); onNavigate?.(); }
+    },
+  });
 
   return (
-    <div className="flex h-full w-64 flex-col border-r border-border bg-sidebar">
-      {/* Header */}
-      <div className="flex items-center justify-between border-b border-sidebar-border px-4 py-3">
-        <div className="flex items-center gap-2">Edcounsellor</div>
+    <div className="flex h-full min-h-0 w-full flex-col text-sidebar-foreground">
+      <Link href="/" onClick={onNavigate} className="flex min-h-20 shrink-0 items-center gap-3 px-6 pr-12">
+        <span className="flex size-10 items-center justify-center rounded-xl bg-primary text-primary-foreground"><GraduationCap className="size-6" /></span>
+        <span><span className="block text-lg font-semibold tracking-tight">EdCounselor</span><span className="block text-[11px] tracking-wide text-muted-foreground">A clearer path ahead</span></span>
+      </Link>
+      <div className="shrink-0 px-4 pb-5 pt-3">
+        <Button asChild className="w-full justify-start rounded-xl shadow-sm"><Link href="/" onClick={onNavigate}><Plus className="size-4" />New conversation</Link></Button>
       </div>
-
-      {/* New Chat Button */}
-      <div className="p-4">
-        <Link href="/">
-          <Button className="w-full">
-            <PlusIcon className="mr-2 h-4 w-4" />
-            New Chat
-          </Button>
-        </Link>
+      <nav aria-label="Workspace" className="shrink-0 px-4">
+        <Link href="/profile" onClick={onNavigate} aria-current={pathname === "/profile" ? "page" : undefined} className={"flex min-h-11 items-center gap-3 rounded-xl px-3 text-sm transition-colors hover:bg-sidebar-accent " + (pathname === "/profile" ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "")}><UserRound className="size-4" />Student profile</Link>
+      </nav>
+      <div className="flex shrink-0 items-center justify-between px-7 pb-3 pt-7"><h2 className="text-[10px] font-semibold tracking-[0.14em] text-muted-foreground uppercase">Your conversations</h2></div>
+      <div className="relative mx-4 mb-3 shrink-0">
+        <Search className="pointer-events-none absolute left-3 top-1/2 size-4 -translate-y-1/2 text-muted-foreground" />
+        <Input aria-label="Search conversations" placeholder="Search conversations" value={search} onChange={(event) => setSearch(event.target.value)} maxLength={100} className="h-11 rounded-xl border-transparent bg-background pl-9 pr-10 shadow-none" />
+        {search && <button aria-label="Clear search" onClick={() => setSearch("")} className="absolute right-0 top-0 flex size-11 items-center justify-center rounded-xl text-muted-foreground"><X className="size-4" /></button>}
       </div>
-
-      {/* Search */}
-      <div className="px-4 pb-4">
-        <div className="relative">
-          <SearchIcon className="absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-muted-foreground" />
-          <Input
-            placeholder="Search your threads..."
-            className="pl-9 bg-sidebar-accent border-sidebar-border pr-8"
-            value={searchQuery}
-            onChange={handleSearchChange}
-          />
-          {searchQuery && (
-            <button
-              onClick={handleClearSearch}
-              className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground hover:text-foreground"
-            >
-              ×
-            </button>
-          )}
-        </div>
-        {searchQuery && (
-          <div className="mt-2 text-xs text-muted-foreground">
-            Found {filteredChats.length}{" "}
-            {filteredChats.length === 1 ? "chat" : "chats"}
-          </div>
-        )}
+      <nav aria-label="Conversation history" className="no-scrollbar min-h-0 flex-1 overflow-y-auto px-3 pb-4">
+        {history.isPending ? <div className="space-y-3 px-3 pt-2" role="status" aria-label="Loading conversations">{[1, 2, 3].map((item) => <div key={item} className="h-9 animate-pulse rounded-lg bg-sidebar-accent" />)}</div> :
+          history.isError ? <div className="px-3 py-5 text-sm"><p className="text-muted-foreground">Could not load conversations.</p><Button variant="ghost" onClick={() => history.refetch()}>Try again</Button></div> :
+          chats.length === 0 ? <div className="px-4 py-6 text-center"><MessageCircle className="mx-auto mb-3 size-6 text-muted-foreground" /><p className="text-sm font-medium">{debounced ? "No conversations found" : "A fresh start"}</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">{debounced ? "Try a different word or clear your search." : "Your conversations will appear here."}</p></div> :
+          chats.map((chat) => <div key={chat.id} className={"group mb-1 flex items-center rounded-xl transition-colors hover:bg-sidebar-accent " + (pathname === "/chat/" + chat.id ? "bg-sidebar-accent" : "")}>
+            <Link href={"/chat/" + chat.id} onClick={onNavigate} aria-current={pathname === "/chat/" + chat.id ? "page" : undefined} className="flex min-h-11 min-w-0 flex-1 items-center gap-2.5 rounded-xl px-3 text-sm"><MessageCircle className="size-3.5 shrink-0 text-muted-foreground" /><span className="truncate">{chat.title || "New conversation"}</span></Link>
+            <Button variant="ghost" size="icon" className="shrink-0 text-muted-foreground" aria-label={"Delete " + (chat.title || "conversation")} onClick={() => { deletion.reset(); setSelected(chat); }}><Trash2 className="size-3.5" /></Button>
+          </div>)}
+        {history.hasNextPage && <Button variant="ghost" className="mt-2 w-full" disabled={history.isFetchingNextPage} onClick={() => history.fetchNextPage()}>{history.isFetchingNextPage ? "Loading..." : "Load more conversations"}</Button>}
+      </nav>
+      <div className="mx-4 mb-4 shrink-0 rounded-2xl border border-sidebar-border bg-background/75 p-4">
+        <p className="text-sm font-medium">Make this journey yours.</p><p className="mt-1 text-xs leading-relaxed text-muted-foreground">Share a little about your interests for more relevant guidance.</p>
+        <Link href="/profile" onClick={onNavigate} className="mt-2 inline-flex min-h-10 items-center gap-1 text-xs font-medium text-primary">Your student profile<ArrowUpRight className="size-3.5" /></Link>
       </div>
-
-      {/* Thread List */}
-      <div className="flex-1 overflow-y-auto px-2">
-        {filteredChats.length === 0 ? (
-          <div className="text-center text-sm text-muted-foreground py-8">
-            {searchQuery ? "No chats found" : "No chats yet"}
-          </div>
-        ) : (
-          <>
-            {groupedChats.today.length > 0 && (
-              <div className="mb-4">
-                <div className="mb-2 px-2 text-xs font-semibold text-muted-foreground">
-                  Today
-                </div>
-                {renderChatList(groupedChats.today)}
-              </div>
-            )}
-
-            {groupedChats.yesterday.length > 0 && (
-              <div className="mb-4">
-                <div className="mb-2 px-2 text-xs font-semibold text-muted-foreground">
-                  Yesterday
-                </div>
-                {renderChatList(groupedChats.yesterday)}
-              </div>
-            )}
-
-            {groupedChats.lastWeek.length > 0 && (
-              <div className="mb-4">
-                <div className="mb-2 px-2 text-xs font-semibold text-muted-foreground">
-                  Last 7 Days
-                </div>
-                {renderChatList(groupedChats.lastWeek)}
-              </div>
-            )}
-
-            {groupedChats.older.length > 0 && (
-              <div className="mb-4">
-                <div className="mb-2 px-2 text-xs font-semibold text-muted-foreground">
-                  Older
-                </div>
-                {renderChatList(groupedChats.older)}
-              </div>
-            )}
-          </>
-        )}
-      </div>
-
-      {/* Footer */}
-      <div className="p-4 flex items-center gap-3 border-t border-sidebar-border">
-        <UserButton user={user} />
-        <span className="flex-1 text-sm text-sidebar-foreground truncate">
-          {user.email}
-        </span>
-      </div>
-
-      <DeleteChatModal
-        chatId={selectedChatId}
-        isModalOpen={isModalOpen}
-        setIsModalOpen={setIsModalOpen}
-      />
+      <div className="shrink-0 border-t border-sidebar-border p-3"><UserButton user={user} onNavigate={onNavigate} /></div>
+      <Dialog open={Boolean(selected)} onOpenChange={(value) => { if (!value && !deletion.isPending) setSelected(null); }}>
+        <DialogContent><DialogHeader><DialogTitle>Delete this conversation?</DialogTitle><DialogDescription>This removes the conversation and its messages permanently.</DialogDescription></DialogHeader>
+          <p className="truncate text-sm font-medium">{selected?.title}</p>
+          {deletion.isError && <p role="alert" className="text-sm text-destructive">{deletion.error.message}</p>}
+          <DialogFooter><Button variant="outline" disabled={deletion.isPending} onClick={() => setSelected(null)}>Keep conversation</Button><Button variant="destructive" disabled={deletion.isPending} onClick={() => deletion.mutate(selected.id)}>{deletion.isPending ? "Deleting..." : "Delete conversation"}</Button></DialogFooter>
+        </DialogContent>
+      </Dialog>
     </div>
   );
 }

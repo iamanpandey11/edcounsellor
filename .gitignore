@@ -16,6 +16,7 @@
 
 # next.js
 /.next/
+/.next-dev/
 /out/
 
 # production
@@ -46,3 +47,9 @@ next-env.d.ts
 
 # Local npm cache
 /.npm-cache/
+
+# Browser verification artifacts
+/tests/browser-fixture/.next/
+/playwright-report/
+/test-results/
+/artifacts/

@@ -1,25 +1,14 @@
-"use client"
+"use client";
 
-import * as React from "react"
-import { Moon, Sun, Sunrise, Sunset } from "lucide-react"
-import { useTheme } from "next-themes"
-
-import { Button } from "@/components/ui/button"
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu"
+import { Moon, Sun } from "lucide-react";
+import { useTheme } from "next-themes";
+import { Button } from "./button";
 
 export function ModeToggle() {
-  const { setTheme , theme} = useTheme()
-
+  const { setTheme, resolvedTheme } = useTheme();
   return (
- <Button variant="ghost" size="icon" onClick={() => setTheme(theme === "light" ? "dark" : "light")}>
-    {
-        theme === "light" ? <Sunset className="size-5"/> : <Sunrise size={"size-5"} />
-    }
- </Button>
-  )
+    <Button variant="ghost" size="icon" onClick={() => setTheme(resolvedTheme === "dark" ? "light" : "dark")} aria-label="Toggle light and dark appearance" title="Toggle appearance">
+      <Sun className="size-[18px] dark:hidden" /><Moon className="hidden size-[18px] dark:block" />
+    </Button>
+  );
 }
