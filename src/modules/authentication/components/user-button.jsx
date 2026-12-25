@@ -1,184 +1,34 @@
 "use client";
 
 import { useState } from "react";
-import { User, LogOut, Settings, CreditCard, User as UserIcon } from "lucide-react";
+import Link from "next/link";
+import { LogOut, UserRound, ChevronUp } from "lucide-react";
 import { Avatar, AvatarFallback, AvatarImage } from "@/components/ui/avatar";
-import {
-  DropdownMenu,
-  DropdownMenuContent,
-  DropdownMenuItem,
-  DropdownMenuLabel,
-  DropdownMenuSeparator,
-  DropdownMenuTrigger,
-} from "@/components/ui/dropdown-menu";
-import { Button } from "@/components/ui/button";
-import { Badge } from "@/components/ui/badge";
+import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuLabel, DropdownMenuSeparator, DropdownMenuTrigger } from "@/components/ui/dropdown-menu";
 import { logout } from "@/modules/authentication/actions";
+import { toast } from "sonner";
 
-
-
-
-export default function UserButton({
-  user,
-  onLogout,
-  onSettings,
-  onProfile,
-  onBilling,
-  showBadge = false,
-  badgeText = "Pro",
-  badgeVariant = "default",
-  size = "md",
-  showEmail = true,
-  showMemberSince = true,
-}) {
-  const [isLoading, setIsLoading] = useState(false);
-  const handleLogout = async () => {
-  
-      setIsLoading(true);
-      try {
-        await logout();
-      } catch (error) {
-        console.error("Logout error:", error);
-      } finally {
-        setIsLoading(false);
-      }
-    
-  };
-
-  // Get user initials for avatar fallback
-  const getUserInitials = (name, email) => {
-    if (name) {
-      return name
-        .split(" ")
-        .map((n) => n[0])
-        .join("")
-        .toUpperCase()
-        .slice(0, 2);
-    }
-    if (email) {
-      return email.slice(0, 2).toUpperCase();
-    }
-    return "U";
-  };
-
-  // Format member since date
-  const formatMemberSince = (date) => {
-    return new Intl.DateTimeFormat("en-US", {
-      month: "long",
-      year: "numeric",
-    }).format(new Date(date));
-  };
-
-  // Avatar sizes
-  const avatarSizes = {
-    sm: "h-8 w-8",
-    md: "h-10 w-10",
-    lg: "h-12 w-12",
-  };
-
-  // Don't render if no user
-  if (!user) {
-    return null;
-  }
-
+export default function UserButton({ user, onNavigate }) {
+  const [pending, setPending] = useState(false);
+  if (!user) return null;
+  const initials = (user.name || user.email || "S").split(/\s+/).map((part) => part[0]).join("").slice(0, 2).toUpperCase();
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
-        <Button
-          variant="ghost"
-          className={`relative ${avatarSizes[size]} rounded-full p-0 hover:bg-accent`}
-          disabled={isLoading}
-        >
-          <Avatar className={avatarSizes[size]}>
-            <AvatarImage
-              src={user.image || ""}
-              alt={user.name || "User avatar"}
-            />
-            <AvatarFallback className="bg-primary text-primary-foreground font-medium">
-              {getUserInitials(user.name, user.email)}
-            </AvatarFallback>
-          </Avatar>
-          {showBadge && (
-            <Badge
-              variant={badgeVariant}
-              className="absolute -bottom-1 -right-1 h-5 px-1 text-xs"
-            >
-              {badgeText}
-            </Badge>
-          )}
-        </Button>
+        <button disabled={pending} className="flex min-h-12 w-full items-center gap-3 rounded-xl px-2 py-2 text-left transition-colors hover:bg-sidebar-accent" aria-label="Open account menu">
+          <Avatar className="size-9 border bg-card"><AvatarImage src={user.image || ""} alt="" /><AvatarFallback className="bg-accent text-sm font-medium text-accent-foreground">{initials}</AvatarFallback></Avatar>
+          <span className="min-w-0 flex-1"><span className="block truncate text-sm font-medium">{user.name || "Student"}</span><span className="block text-xs text-muted-foreground">Your learning journey</span></span>
+          <ChevronUp className="size-4 text-muted-foreground" />
+        </button>
       </DropdownMenuTrigger>
-      
-      <DropdownMenuContent className="w-64" align="end" forceMount>
-        <DropdownMenuLabel className="font-normal">
-          <div className="flex flex-col space-y-2">
-            <div className="flex items-center space-x-3">
-              <Avatar className="h-12 w-12">
-                <AvatarImage
-                  src={user.image || ""}
-                  alt={user.name || "User avatar"}
-                />
-                <AvatarFallback className="bg-primary text-primary-foreground font-medium text-lg">
-                  {getUserInitials(user.name, user.email)}
-                </AvatarFallback>
-              </Avatar>
-              <div className="flex flex-col space-y-1">
-                <p className="text-sm font-medium leading-none">
-                  {user.name || "User"}
-                </p>
-                {showEmail && user.email && (
-                  <p className="text-xs leading-none text-muted-foreground">
-                    {user.email}
-                  </p>
-                )}
-                {showBadge && (
-                  <Badge variant={badgeVariant} className="w-fit">
-                    {badgeText}
-                  </Badge>
-                )}
-              </div>
-            </div>
-            {showMemberSince && user.createdAt && (
-              <p className="text-xs text-muted-foreground">
-                Member since {formatMemberSince(user.createdAt)}
-              </p>
-            )}
-          </div>
-        </DropdownMenuLabel>
-        
+      <DropdownMenuContent align="start" side="top" className="w-60">
+        <DropdownMenuLabel className="truncate text-xs font-normal text-muted-foreground">{user.email}</DropdownMenuLabel>
         <DropdownMenuSeparator />
-        
-        {onProfile && (
-          <DropdownMenuItem onClick={onProfile} className="cursor-pointer">
-            <UserIcon className="mr-2 h-4 w-4" />
-            Profile
-          </DropdownMenuItem>
-        )}
-        
-        {onBilling && (
-          <DropdownMenuItem onClick={onBilling} className="cursor-pointer">
-            <CreditCard className="mr-2 h-4 w-4" />
-            Billing
-          </DropdownMenuItem>
-        )}
-        
-        {onSettings && (
-          <DropdownMenuItem onClick={onSettings} className="cursor-pointer">
-            <Settings className="mr-2 h-4 w-4" />
-            Settings
-          </DropdownMenuItem>
-        )}
-        
-        <DropdownMenuSeparator />
-        
-        <DropdownMenuItem
-          onClick={handleLogout}
-          disabled={isLoading}
-          className="cursor-pointer text-destructive focus:text-destructive"
-        >
-          <LogOut className="mr-2 h-4 w-4" />
-          {isLoading ? "Logging out..." : "Log out"}
-        </DropdownMenuItem>
+        <DropdownMenuItem asChild><Link href="/profile" onClick={onNavigate} className="min-h-11"><UserRound /> Student profile</Link></DropdownMenuItem>
+        <DropdownMenuItem disabled={pending} className="min-h-11" onSelect={async () => {
+          setPending(true);
+          try { await logout(); } catch { toast.error("Could not sign out. Please try again."); setPending(false); }
+        }}><LogOut />{pending ? "Signing out..." : "Sign out"}</DropdownMenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   );

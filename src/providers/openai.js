@@ -8,12 +8,14 @@ function getOpenAI() {
   return createOpenAI({ apiKey: process.env.OPENAI_API_KEY });
 }
 
-export function streamChat({ model = getDefaultModel(), messages, system }) {
-  return streamText({ model: getOpenAI()(model), messages, system });
+const counselingTemperature = (model) => /^gpt-4(?:o|\.1)/.test(model) ? { temperature: 0.3 } : {};
+
+export function streamChat({ model = getDefaultModel(), messages, system, ...options }) {
+  return streamText({ model: getOpenAI()(model), messages, system, maxOutputTokens: 1800, maxRetries: 1, ...counselingTemperature(model), ...options });
 }
 
 export async function generateChat({ model = getDefaultModel(), messages, system }) {
-  const { text } = await generateText({ model: getOpenAI()(model), messages, system });
+  const { text } = await generateText({ model: getOpenAI()(model), messages, system, maxOutputTokens: 1800, maxRetries: 1, ...counselingTemperature(model) });
   return text;
 }
 

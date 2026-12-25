@@ -24,7 +24,7 @@ export async function getDatabase() {
 }
 
 export const createId = () => new ObjectId();
-export const parseId = (id) => ObjectId.isValid(id) ? new ObjectId(id) : null;
+export const parseId = (id) => (id instanceof ObjectId || (typeof id === "string" && /^[a-f0-9]{24}$/i.test(id))) ? new ObjectId(id) : null;
 
 export function serializeDocument(value) {
   if (value instanceof ObjectId) return value.toHexString();
@@ -40,7 +40,8 @@ export async function setupDatabase() {
   const db = await getDatabase();
   await Promise.all([
     db.collection("chat").createIndex({ userId: 1, updatedAt: 1 }),
-    db.collection("message").createIndex({ chatId: 1, createdAt: 1 }),
+    db.collection("chat").createIndex({ userId: 1, _id: -1 }),
+    db.collection("message").createIndex({ chatId: 1, createdAt: -1, _id: -1 }),
     db.collection("attachment").createIndex({ messageId: 1 }),
   ]);
 }

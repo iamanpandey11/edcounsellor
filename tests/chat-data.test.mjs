@@ -3,47 +3,7 @@ import assert from "node:assert/strict";
 import { createChatRepository } from "../src/modules/chat/data/index.js";
 import { createId } from "../src/providers/mongodb.js";
 
-function memoryDatabase() {
-  const documents = { chat: [], message: [], attachment: [] };
-  const matches = (document, filter) => Object.entries(filter).every(([key, value]) =>
-    value?.$in ? value.$in.some((id) => String(document[key]) === String(id)) : String(document[key]) === String(value)
-  );
-  const database = { collection: (name) => ({
-    async insertOne(document) { documents[name].push(document); return { insertedId: document._id }; },
-    async insertMany(items) { documents[name].push(...items); },
-    async findOne(filter) { return documents[name].find((item) => matches(item, filter)) || null; },
-    find(filter) {
-      let result = documents[name].filter((item) => matches(item, filter));
-      return {
-        sort(order) {
-          result.sort((a, b) => {
-            for (const [key, direction] of Object.entries(order)) {
-              if (a[key] < b[key]) return -direction;
-              if (a[key] > b[key]) return direction;
-            }
-            return 0;
-          });
-          return this;
-        },
-        async toArray() { return result; },
-      };
-    },
-    async updateOne(filter, update) {
-      const item = documents[name].find((document) => matches(document, filter));
-      if (item) Object.assign(item, update.$set);
-    },
-    async deleteOne(filter) {
-      const index = documents[name].findIndex((item) => matches(item, filter));
-      if (index < 0) return { deletedCount: 0 };
-      documents[name].splice(index, 1);
-      return { deletedCount: 1 };
-    },
-    async deleteMany(filter) {
-      documents[name] = documents[name].filter((item) => !matches(item, filter));
-    },
-  }) };
-  return { database, documents, repo: createChatRepository(async () => database) };
-}
+import { memoryDatabase } from "./helpers/memory-db.mjs";
 const chatValues = (userId) => ({ userId, title: "Study plan", content: "Help me study", model: "gpt-4o-mini" });
 
 test("chat creation preserves client-facing string IDs and its initial message", async () => {
@@ -71,7 +31,7 @@ test("messages return in chronological order and retain their roles", async () =
   documents.message.reverse();
   const messages = await repo.getMessages(chat.id);
   assert.deepEqual(messages.map((message) => message.messageRole), ["USER", "ASSISTANT"]);
-  assert.equal((await repo.getChats(owner))[0].messages.length, 2);
+  assert.equal("messages" in (await repo.getChats(owner))[0], false);
   assert.equal(messages[1].chatId, chat.id);
 });
 
