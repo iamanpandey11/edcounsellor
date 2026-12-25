@@ -1,7 +1,7 @@
 import { Response } from '@/components/ai-elements/response';
 import { Card } from '@/components/ui/card';
 import { cn } from '@/lib/utils';
-import { MessageRole, MessageType } from '@prisma/client';
+import { MessageRole, MessageType } from '../constants';
 import { format } from 'date-fns/format';
 import { MessageSquareIcon } from 'lucide-react';
 import Image from 'next/image';

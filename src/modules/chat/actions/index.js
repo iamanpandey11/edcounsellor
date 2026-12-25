@@ -1,108 +1,42 @@
 "use server";
 
-
-import db from "@/lib/db";
 import { currentUser } from "@/modules/authentication/actions";
-import { MessageRole, MessageType } from "@prisma/client";
+import { chatRepository } from "../data";
+import { MessageRole } from "../constants";
+import { generateChat, getDefaultModel, toModelMessages } from "@/providers/openai";
+import { CHAT_SYSTEM_PROMPT } from "@/lib/prompt";
 import { revalidatePath } from "next/cache";
 
-
-export const createMessageInChat = async (values , chatId) => {
-
-    const user = await currentUser();
-
-    if (!user) {
-      return {
-        success: false,
-        message: "Unauthorized user"
-      };
-    }
-
-    const { content, model } = values;
-
-    if (!content || content.trim() === "") {
-      return {
-        success: false,
-        message: "Message content is required"
-      };
-    }
-
-    const userMessage = await db.message.create({
-      data: {
-        model,
-        content,
-        messageRole: MessageRole.USER,
-        messageType: MessageType.NORMAL,
-        chatId
-      }
-    });
-
-       // Trigger Your AI here
-   const res = await fetch("http://localhost:3000/api/chat" , {
-      method: "POST",
-      body: JSON.stringify({
-        chatId: chatId,
-        model: model,
-        content: content
-      })
-    })
-
-    const { text } = await res.json();
-
- 
-
-      const Assistantmessage = await db.message.create({
-    data: {
-      model,
-      chatId: chatId,
-      content: text,
-      messageRole: MessageRole.ASSISTANT,
-      messageType: MessageType.NORMAL,
-    },
-  });
-
-  
-  revalidatePath(`/chat/${chatId}`);
+export const createMessageInChat = async (values, chatId) => {
+  const user = await currentUser();
+  if (!user) return { success: false, message: "Unauthorized user" };
+  const { content, model = getDefaultModel() } = values;
+  if (!content?.trim()) return { success: false, message: "Message content is required" };
+  const chat = await chatRepository.getChat(chatId, user.id);
+  if (!chat) return { success: false, message: "Chat not found" };
+  const [userMessage] = await chatRepository.addMessages(chatId, [{ content, model, messageRole: MessageRole.USER }]);
+  const history = [...chat.messages, userMessage].map((message) => {
+    let parts;
+    try { parts = JSON.parse(message.content); } catch { parts = null; }
     return {
-      success: true,
-      message: "Chat created successfully",
-      data: {
-        userMessage,
-        Assistantmessage
-      }
-    };   
-}
+      id: message.id, role: message.messageRole.toLowerCase(),
+      parts: Array.isArray(parts) ? parts.filter((part) => part.type === "text") : [{ type: "text", text: message.content }],
+    };
+  });
+  const text = await generateChat({ model, messages: toModelMessages(history), system: CHAT_SYSTEM_PROMPT });
+  const [Assistantmessage] = await chatRepository.addMessages(chatId, [{ content: text, model, messageRole: MessageRole.ASSISTANT }]);
+  revalidatePath(`/chat/${chatId}`);
+  return { success: true, message: "Message sent successfully", data: { userMessage, Assistantmessage } };
+};
 
 export const createChatWithMessage = async (values) => {
   try {
     const user = await currentUser();
     if (!user) return { success: false, message: "Unauthorized user" };
-
-    const { content, model } = values;
-    if (!content || !content.trim()) {
-      return { success: false, message: "Message content is required" };
-    }
-
+    const { content, model = getDefaultModel() } = values;
+    if (!content?.trim()) return { success: false, message: "Message content is required" };
     const title = content.slice(0, 50) + (content.length > 50 ? "..." : "");
-
-    // Create chat WITH initial user message
-    const chat = await db.chat.create({
-      data: {
-        title,
-        model,
-        userId: user.id,
-        messages: {
-          create: {
-            content,
-            messageRole: MessageRole.USER,
-            messageType: MessageType.NORMAL,
-            model,
-          },
-        },
-      },
-      include: { messages: true }, // Include messages in response
-    });
-
+    const chat = await chatRepository.createChat({ userId: user.id, title, model, content });
     revalidatePath("/");
     return { success: true, message: "Chat created successfully", data: chat };
   } catch (error) {
@@ -114,122 +48,35 @@ export const createChatWithMessage = async (values) => {
 export const getAllChats = async () => {
   try {
     const user = await currentUser();
-
-    if (!user) {
-      return {
-        success: false,
-        message: "Unauthorized user"
-      };
-    }
-
-    const chats = await db.chat.findMany({
-      where: {
-        userId: user.id
-      },
-      include: {
-        messages: true
-      },
-      orderBy:{
-        createdAt: "desc"
-      }
-    });
-
-    // revalidatePath("/");
-    return {
-      success: true,
-      message: "Chats fetched successfully",
-      data: chats
-    };  
-    } catch (error) {
-      console.error("Error fetching chats:", error);
-      return {
-        success: false,
-        message: "Failed to fetch chats"
-      };
-    }
-
+    if (!user) return { success: false, message: "Unauthorized user" };
+    return { success: true, message: "Chats fetched successfully", data: await chatRepository.getChats(user.id) };
+  } catch (error) {
+    console.error("Error fetching chats:", error);
+    return { success: false, message: "Failed to fetch chats" };
+  }
 };
 
 export const getChatById = async (chatId) => {
-
-    const user = await currentUser();
-
-    if (!user) {
-      return {
-        success: false,
-        message: "Unauthorized user"
-      };
-    }
-
   try {
-    const chat = await db.chat.findUnique({
-      where: {
-        id: chatId,
-        userId: user.id
-      },
-      include: {
-        messages: true
-      }
-    });
-
-    // console.log(JSON.stringify(chat , null, 2));
-    return {
-      success: true,
-      message: "Chat fetched successfully",
-      data: chat
-    };  
-    } catch (error) {
-      console.error("Error fetching chat:", error);
-      return {
-        success: false,
-        message: "Failed to fetch chat"
-      };
-    }
-
+    const user = await currentUser();
+    if (!user) return { success: false, message: "Unauthorized user" };
+    return { success: true, message: "Chat fetched successfully", data: await chatRepository.getChat(chatId, user.id) };
+  } catch (error) {
+    console.error("Error fetching chat:", error);
+    return { success: false, message: "Failed to fetch chat" };
+  }
 };
 
-
-export const deleteChat = async(chatId) => {
+export const deleteChat = async (chatId) => {
   try {
     const user = await currentUser();
-
-    if (!user) {
-      return {
-        success: false,
-        message: "Unauthorized user"
-      };
-    }
-
-    const chat = await db.chat.findUnique({
-      where: {
-        id: chatId,
-        userId: user.id
-      }
-    });
-
-    if (!chat) {
-      return {
-        success: false,
-        message: "Chat not found"
-      };
-    }
-
-    await db.chat.delete({
-      where: {
-        id: chatId
-      }
-    });
+    if (!user) return { success: false, message: "Unauthorized user" };
+    if (!await chatRepository.deleteChat(chatId, user.id)) return { success: false, message: "Chat not found" };
+    revalidatePath("/");
     revalidatePath(`/chat/${chatId}`);
-    return {
-      success: true,
-      message: "Chat deleted successfully"
-    };
+    return { success: true, message: "Chat deleted successfully" };
   } catch (error) {
     console.error("Error deleting chat:", error);
-    return {
-      success: false,
-      message: "Failed to delete chat"
-    };
-  }   
-
+    return { success: false, message: "Failed to delete chat" };
+  }
 };

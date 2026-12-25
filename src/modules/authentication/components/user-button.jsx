@@ -13,8 +13,7 @@ import {
 } from "@/components/ui/dropdown-menu";
 import { Button } from "@/components/ui/button";
 import { Badge } from "@/components/ui/badge";
-import { signOut } from "@/lib/auth-client";
-import { useRouter } from "next/navigation";
+import { logout } from "@/modules/authentication/actions";
 
 
 
@@ -33,23 +32,11 @@ export default function UserButton({
   showMemberSince = true,
 }) {
   const [isLoading, setIsLoading] = useState(false);
-  const router = useRouter();
-
-   const onSignOut = async()=>{
-    await signOut({
-      fetchOptions:{
-        onSuccess:()=>{
-          router.push("/sign-in")
-        }
-      }
-    })
-  }
-
   const handleLogout = async () => {
   
       setIsLoading(true);
       try {
-        await onSignOut();
+        await logout();
       } catch (error) {
         console.error("Logout error:", error);
       } finally {
@@ -151,7 +138,7 @@ export default function UserButton({
                 )}
               </div>
             </div>
-            {showMemberSince && (
+            {showMemberSince && user.createdAt && (
               <p className="text-xs text-muted-foreground">
                 Member since {formatMemberSince(user.createdAt)}
               </p>

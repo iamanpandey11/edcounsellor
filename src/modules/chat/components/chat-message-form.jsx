@@ -19,7 +19,7 @@ export default function ChatMessageForm({ initialMessage, onMessageChange }) {
 
   const [useWebSearch, setUseWebSearch] = useState(false);
 
-  const [selectedModel, setSelectedModel] = useState(models?.models[0].id);
+  const [selectedModel, setSelectedModel] = useState("");
   const { mutateAsync, isPending: isChatPending } = useCreateChat();
 
   useEffect(() => {
@@ -29,9 +29,16 @@ export default function ChatMessageForm({ initialMessage, onMessageChange }) {
     }
   }, [initialMessage, onMessageChange]);
 
+  useEffect(() => {
+    if (!selectedModel && models?.models?.length) {
+      setSelectedModel(models.models[0].id);
+    }
+  }, [models, selectedModel]);
+
   const handleSubmit = async (e) => {
     try {
       e.preventDefault();
+      if (!message.trim() || !selectedModel || isChatPending) return;
       await mutateAsync({ content: message, model: selectedModel });
       toast.success("Message sent successfully");
     } catch (error) {
@@ -65,7 +72,9 @@ export default function ChatMessageForm({ initialMessage, onMessageChange }) {
           <div className="flex items-center justify-between gap-2 px-3 py-2 border-t ">
             {/* Left side tools */}
             <div className="flex items-center gap-1">
-              {isPending ? (
+              {error ? (
+                <span className="text-xs text-destructive">Unable to load OpenAI models</span>
+              ) : isPending ? (
                 <>
                   <Spinner />
                 </>
@@ -82,7 +91,7 @@ export default function ChatMessageForm({ initialMessage, onMessageChange }) {
             {/* Submit Button */}
             <Button
               type="submit"
-              disabled={!message.trim()}
+              disabled={!message.trim() || !selectedModel || isChatPending}
               size="sm"
               variant={message.trim() ? "default" : "ghost"}
               className="h-8 w-8 p-0 rounded-full "
